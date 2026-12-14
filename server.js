@@ -304,6 +304,6 @@ app.post("/api/host/rename", requireHost, async (req, res) => {
 });
 
 await migrate();
-await syncHolders();
+await Promise.race([syncHolders(), new Promise((r) => setTimeout(r, 8000))]);
 setInterval(() => { syncHolders(); }, REFRESH_MS);
 app.listen(PORT, () => console.log("Yuckmas raffle wheel listening on " + PORT));
