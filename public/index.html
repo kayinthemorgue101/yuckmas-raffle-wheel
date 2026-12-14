@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Yuckmas Raffle: How the Yuck Stole Christmas</title>
 <meta name="description" content="Toph's Yuckmas raffle wheel. One ticket per edition of How the Yuck Stole Christmas held.">
@@ -10,7 +11,7 @@
 <link rel="icon" href="/img/yucky-ducks-logo.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Playfair+Display:wght@600;800&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=4">
 </head>
 <body>
 <canvas id="snow"></canvas>
@@ -101,7 +102,7 @@
           <button class="btn primary" id="refreshBtn">Refresh entries</button>
           <button class="btn" id="shuffleBtn">Shuffle slices</button>
         </div>
-        <label class="founder"><input type="checkbox" id="founderBox" disabled> Exclude Justforthelove (Yucky Ducks founder)</label>
+        <div class="muted small" id="notEnteredNote">Toph's wallet and the Yucky Ducks founder's wallet are not entered.</div>
         <div id="excludedNote" class="warn" hidden></div>
         <div class="muted small" id="dataNote"></div>
         <div class="tablewrap">
@@ -130,6 +131,6 @@
 
   <footer class="dim small center">Unofficial raffle tool built for Toph (@TophDotArt). Not affiliated with OpenSea. Ticket holders come from Blockscout (eth.blockscout.com) and refresh about every 10 minutes. Collection: opensea.io/collection/holiday-art-stuff. No wallet connection, nothing is collected from viewers.</footer>
 </main>
-<script src="/app.js"></script>
+<script src="/app.js?v=4"></script>
 </body>
 </html>

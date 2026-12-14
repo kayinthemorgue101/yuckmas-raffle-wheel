@@ -2,7 +2,6 @@
   "use strict";
   var TAU = Math.PI * 2;
   var GOLD = "#d4af37", CREAM = "#fbf6ea", INK = "#1f2a24", RED = "#b3202a";
-  var FOUNDER = "0x6410f674258260f4f3bd5b85d7116680fbf43bd5";
   var PRIZES = ["1161", "1371", "1846", "2780", "4010", "6500", "1421", "3112"];
   var P4 = ["#b3202a", "#1e7a46", "#f6efdc", "#d4af37"];
   var LIGHT = ["#f6efdc", "#d4af37"];
@@ -25,7 +24,8 @@
   var slices = [];
   var order = null; // {sig, ids}
   var rot = 0, spinning = false, phase = 0;
-  var pin = sessionStorage.getItem("yuckmas-host-pin") || "";
+  var pin = "";
+  try { pin = sessionStorage.getItem("yuckmas-host-pin") || ""; } catch (e) { pin = ""; }
   var hostOn = false;
   var seenSpins = null; // highest spin number this page has shown
   var pending = null; // state that arrived while animating
@@ -202,7 +202,7 @@
   function render() {
     if (!state) return;
     var s = state, tot = s.totalTickets;
-    $("summary").textContent = "One slice per ticket, one ticket per edition held. " + tot + " tickets across " + s.entries.length + " wallets are on the wheel right now.";
+    $("summary").textContent = "One slice per ticket, one ticket per edition held. " + tot + " tickets across " + s.entries.length + " wallets are on the wheel right now. Toph's wallet and the Yucky Ducks founder's wallet are not entered.";
     // prizes: the ducks are in the page from the start; mark the won ones
     var wins = s.winners;
     var extra = "";
@@ -223,8 +223,6 @@
     $("chanceNote").textContent = tot + " tickets left on the wheel. Chance = tickets ÷ tickets left.";
     // entries
     var exNames = s.all.filter(function (e) { return e.excluded; });
-    $("founderBox").checked = s.excluded.indexOf(FOUNDER) >= 0;
-    $("founderBox").disabled = !hostOn || spinning;
     var exN = $("excludedNote");
     if (exNames.length) { exN.hidden = false; exN.textContent = "Excluded from the draw: " + exNames.map(function (e) { return e.name + " (" + e.tickets + (e.tickets === 1 ? " ticket)" : " tickets)"); }).join(", ") + ". Their slices are off the wheel."; }
     else exN.hidden = true;
@@ -299,16 +297,16 @@
   function unlock(p, quiet) {
     pin = p;
     return api("POST", "/api/host/check").then(function () {
-      hostOn = true; sessionStorage.setItem("yuckmas-host-pin", p); $("pinMsg").textContent = ""; render();
+      hostOn = true; try { sessionStorage.setItem("yuckmas-host-pin", p); } catch (e) {} $("pinMsg").textContent = ""; render();
     }).catch(function (e) {
-      hostOn = false; pin = ""; sessionStorage.removeItem("yuckmas-host-pin");
+      hostOn = false; pin = ""; try { sessionStorage.removeItem("yuckmas-host-pin"); } catch (e) {}
       if (!quiet) $("pinMsg").textContent = e.message || "Wrong host PIN.";
       render();
     });
   }
   $("pinForm").addEventListener("submit", function (ev) { ev.preventDefault(); var v = $("pinInput").value.trim(); $("pinInput").value = ""; if (v) unlock(v); });
-  $("lockBtn").addEventListener("click", function () { hostOn = false; pin = ""; sessionStorage.removeItem("yuckmas-host-pin"); render(); });
-  function hostErr(e) { alert(e.message || "That didn't work."); if (e.status === 401) { hostOn = false; pin = ""; sessionStorage.removeItem("yuckmas-host-pin"); render(); } }
+  $("lockBtn").addEventListener("click", function () { hostOn = false; pin = ""; try { sessionStorage.removeItem("yuckmas-host-pin"); } catch (e) {} render(); });
+  function hostErr(e) { alert(e.message || "That didn't work."); if (e.status === 401) { hostOn = false; pin = ""; try { sessionStorage.removeItem("yuckmas-host-pin"); } catch (e) {} render(); } }
 
   $("spinBtn").addEventListener("click", function () {
     if (spinning || !hostOn || !state || state.totalTickets <= 0) return;
@@ -328,9 +326,6 @@
   $("restoreBtn").addEventListener("click", function () {
     if (!confirm("Restore all tickets and clear every winner? This can't be undone.")) return;
     api("POST", "/api/host/restore").then(function (j) { showWinner(null); applyState(j.state); }).catch(hostErr);
-  });
-  $("founderBox").addEventListener("change", function (ev) {
-    api("POST", "/api/host/exclude", { address: FOUNDER, excluded: ev.target.checked }).then(function (j) { applyState(j.state); }).catch(hostErr);
   });
   $("entriesBody").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-act]"); if (!b || !state) return;

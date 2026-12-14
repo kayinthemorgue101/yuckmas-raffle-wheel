@@ -116,7 +116,7 @@ async function syncHolders() {
         await client.query("DELETE FROM holders");
         for (const r of rows) {
           const a = r.address.toLowerCase();
-          if (a === TOPH_WALLET) continue;
+          if (a === TOPH_WALLET || a === FOUNDER) continue;
           const label = NAME_MAP[a] || r.ens || shortAddr(r.address);
           await client.query("INSERT INTO holders(address,label,tickets) VALUES($1,$2,$3)", [a, label, r.tickets]);
         }
@@ -144,7 +144,7 @@ async function syncHolders() {
 // ---------- state ----------
 async function loadState(q = pool) {
   const [h, w, x, rn, m] = await Promise.all([
-    q.query("SELECT address,label,tickets FROM holders ORDER BY address"),
+    q.query("SELECT address,label,tickets FROM holders WHERE address <> $1 AND address <> $2 ORDER BY address", [TOPH_WALLET, FOUNDER]),
     q.query("SELECT spin,address,name,prize,tickets,total,at_et,at FROM winners ORDER BY spin"),
     q.query("SELECT address FROM excluded ORDER BY address"),
     q.query("SELECT address,name FROM renames"),
@@ -167,10 +167,10 @@ async function loadState(q = pool) {
   return {
     holdersAsOf: asOf ? asOf.et : null,
     holdersAsOfIso: asOf ? asOf.at : null,
-    source: "Blockscout (eth.blockscout.com), token #5 holders; Toph's wallet excluded",
+    source: "Blockscout (eth.blockscout.com), token #5 holders; Toph's wallet and the Yucky Ducks founder's wallet are not entered",
     totalEditionsHeld: h.rows.reduce((s, r) => s + r.tickets, 0),
     totalTickets: total,
-    founder: FOUNDER,
+    notEntered: [TOPH_WALLET, FOUNDER],
     prizes: PRIZES,
     all,
     entries,
@@ -190,7 +190,7 @@ app.use((req, res, next) => {
   res.setHeader("Referrer-Policy", "no-referrer");
   next();
 });
-app.use(express.static(path.join(__dirname, "public"), { index: "index.html", setHeaders: (res, p) => { res.setHeader("Cache-Control", /\.(html|js|css)$/.test(p) ? "no-cache" : "public, max-age=86400"); } }));
+app.use(express.static(path.join(__dirname, "public"), { index: "index.html", setHeaders: (res, p) => { res.setHeader("Cache-Control", /\.html$/.test(p) || p.endsWith("public") ? "no-store" : /\.(js|css)$/.test(p) ? "no-cache" : "public, max-age=86400"); } }));
 
 app.get("/healthz", async (req, res) => {
   try { await pool.query("SELECT 1"); res.json({ ok: true }); } catch { res.status(500).json({ ok: false }); }
