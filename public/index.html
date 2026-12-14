@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yuckmas Raffle: How the Yuck Stole Christmas</title>
+<meta name="description" content="Toph's Yuckmas raffle wheel. One ticket per edition of How the Yuck Stole Christmas held.">
+<meta property="og:title" content="Yuckmas Raffle: How the Yuck Stole Christmas">
+<meta property="og:image" content="/img/how-the-yuck-stole-christmas.jpg">
+<link rel="icon" href="/img/yucky-ducks-logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Playfair+Display:wght@600;800&family=Inter:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="snow"></canvas>
+<main class="wrap">
+  <header class="hero">
+    <div class="brand"><img src="/img/yucky-ducks-logo.jpg" alt="Yucky Ducks logo"><span>Yuckmas Raffle</span></div>
+    <h1>How the Yuck Stole Christmas</h1>
+    <div class="rule"></div>
+    <p class="dim" id="summary">Loading the wheel…</p>
+  </header>
+
+  <section class="stage">
+    <div class="wheelcol">
+      <div class="wheelbox">
+        <canvas id="wheel" width="1200" height="1200"></canvas>
+        <div class="hub"><img src="/img/how-the-yuck-stole-christmas.jpg" alt="How the Yuck Stole Christmas by Toph, in the center of the wheel"></div>
+        <canvas id="confetti" width="1200" height="1200"></canvas>
+        <div class="pointer"></div>
+      </div>
+      <button id="spinBtn" class="spin" disabled>Spin</button>
+      <div class="dim small center" id="spinNote">After each spin only the one winning ticket comes off the wheel, and everyone's chances update.</div>
+    </div>
+    <aside class="artcol">
+      <div class="panel center">
+        <div class="ptitle">The prize piece</div>
+        <a class="artlink" href="https://opensea.io/item/ethereum/0x8b5e310a70522a00c8bf19e134e4476f20913d96/5" target="_blank" rel="noopener noreferrer"><img src="/img/how-the-yuck-stole-christmas.jpg" alt="How the Yuck Stole Christmas: a green mallard duck in a grey bandana and hoodie holding a broken red ornament over a scared snowman"></a>
+        <div class="arttitle">How the Yuck Stole Christmas</div>
+        <div class="muted">by Toph (@TophDotArt)</div>
+        <a class="redlink" href="https://opensea.io/item/ethereum/0x8b5e310a70522a00c8bf19e134e4476f20913d96/5" target="_blank" rel="noopener noreferrer">View on OpenSea</a>
+      </div>
+    </aside>
+  </section>
+
+  <div id="winnerBox" class="winner pop" hidden></div>
+
+  <section>
+    <h2 class="script">Prize ducks</h2>
+    <div id="prizes" class="prizes"></div>
+    <div class="dim small center" style="margin-top:12px">Yucky Ducks #1161, #1371, #1846, #2780, #4010, #6500, #1421 and #3112. Each spin opens the next prize. Spins past 8 are bonus.</div>
+  </section>
+
+  <section class="cols">
+    <div class="col">
+      <div class="panel">
+        <h3>How the draw works</h3>
+        <p>Every ticket still on the wheel has exactly the same chance of winning the next spin. When the host presses Spin, the server picks the winning ticket with Node's secure random generator (crypto.randomInt, which uses rejection sampling so no ticket is favored), saves the winner, and only then does the wheel start moving and stop on that ticket's slice. Each win removes just that one ticket; the winner's other tickets stay in. The order of the slices is only for looks and has no effect on who wins.</p>
+      </div>
+      <div class="panel">
+        <h3>Chances to win</h3>
+        <div id="chances" class="chances"></div>
+        <div class="muted small" id="chanceNote"></div>
+      </div>
+      <div class="panel">
+        <h3>Host controls</h3>
+        <div id="hostLocked">
+          <p class="small">Only the host can spin. Everyone else can watch live here. The page updates by itself every few seconds.</p>
+          <form id="pinForm" class="row">
+            <input id="pinInput" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" placeholder="Host PIN" aria-label="Host PIN">
+            <button class="btn primary" type="submit">Unlock</button>
+          </form>
+          <div id="pinMsg" class="small err"></div>
+        </div>
+        <div id="hostUnlocked" hidden>
+          <p class="small">Host controls are unlocked on this device until you close the tab.</p>
+          <div class="row">
+            <button class="btn" id="undoBtn">Undo last spin</button>
+            <button class="btn" id="restoreBtn">Restore all tickets</button>
+            <button class="btn" id="lockBtn">Lock</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col wide">
+      <div class="panel">
+        <h3>Entries</h3>
+        <div class="row">
+          <button class="btn primary" id="refreshBtn">Refresh entries</button>
+          <button class="btn" id="shuffleBtn">Shuffle slices</button>
+        </div>
+        <label class="founder"><input type="checkbox" id="founderBox" disabled> Exclude Justforthelove (Yucky Ducks founder)</label>
+        <div id="excludedNote" class="warn" hidden></div>
+        <div class="muted small" id="dataNote"></div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Name</th><th>Tickets</th><th>Chance</th><th></th></tr></thead>
+            <tbody id="entriesBody"></tbody>
+            <tfoot><tr><td><b>Total</b></td><td><b id="totalCell">0</b></td><td id="totalPct"></td><td></td></tr></tfoot>
+          </table>
+        </div>
+      </div>
+      <div class="panel" id="pastPanel" hidden>
+        <h3>Past winners</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Spin</th><th>Winner</th><th>Prize</th><th>Tickets</th><th>Drawn</th></tr></thead>
+            <tbody id="pastBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Winners log</h3>
+        <p class="small">Every spin is saved on the server the moment it happens, so the raffle picks up where it left off on any phone or computer. Public, read-only copies: <a class="redlink" href="/api/winners.json" target="_blank">winners.json</a> · <a class="redlink" href="/api/winners.csv" target="_blank">winners.csv</a></p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="dim small center">Unofficial raffle tool built for Toph (@TophDotArt). Not affiliated with OpenSea. Ticket holders come from Blockscout (eth.blockscout.com) and refresh about every 10 minutes. Collection: opensea.io/collection/holiday-art-stuff. No wallet connection, nothing is collected from viewers.</footer>
+</main>
+<script src="/app.js"><\/script>
+</body>
+</html>
