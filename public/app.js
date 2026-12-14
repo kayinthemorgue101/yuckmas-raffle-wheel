@@ -203,17 +203,21 @@
     if (!state) return;
     var s = state, tot = s.totalTickets;
     $("summary").textContent = "One slice per ticket, one ticket per edition held. " + tot + " tickets across " + s.entries.length + " wallets are on the wheel right now.";
-    // prizes
-    var count = Math.max(PRIZES.length, s.winners.length), h = "";
-    for (var k = 0; k < count; k++) {
-      var p = k < PRIZES.length ? PRIZES[k] : null, w = s.winners[k];
-      h += '<div class="tag' + (w ? " won" : "") + '"><div class="hole"></div><div class="pic"' + (w ? ' style="background:#fff"' : "") + '>' +
-        (w && p ? '<img src="/img/yd-' + p + '.jpg" alt="Yucky Ducks #' + p + '" loading="lazy">' : w ? '<div style="color:' + RED + ';font-family:var(--serif);font-weight:800;font-size:15px">Bonus</div>' : '<div class="q">?</div>') +
-        '</div><div style="min-width:0"><div class="lab">' + (p ? "Prize " + (k + 1) : "Bonus prize") + '</div>' +
-        '<div class="ttl">' + (p ? (w ? "Yucky Ducks #" + p : "Mystery duck") : "Extra prize") + '</div>' +
-        '<div class="who">' + (w ? esc(w.name) : "Winner to be drawn") + '</div></div></div>';
+    // prizes: the ducks are in the page from the start; mark the won ones
+    var wins = s.winners;
+    var extra = "";
+    for (var k = PRIZES.length; k < wins.length; k++) {
+      extra += '<div class="tag won" data-bonus="' + k + '"><div class="hole"></div><div class="pic"><div class="bonus">Bonus</div></div><div class="tagtext"><div class="lab">Bonus prize (spin ' + wins[k].spin + ')</div><div class="ttl">Extra prize</div><div class="who">' + esc(wins[k].name) + '</div></div><div class="wonbadge">Won</div></div>';
     }
-    $("prizes").innerHTML = h;
+    var pz = $("prizes");
+    Array.prototype.forEach.call(pz.querySelectorAll("[data-bonus]"), function (n) { n.remove(); });
+    pz.insertAdjacentHTML("beforeend", extra);
+    Array.prototype.forEach.call(pz.querySelectorAll("[data-prize]"), function (card) {
+      var k = Number(card.getAttribute("data-prize")), w = wins[k];
+      card.classList.toggle("won", !!w);
+      card.querySelector(".who").textContent = w ? w.name : "Winner to be drawn";
+      card.querySelector(".wonbadge").hidden = !w;
+    });
     // chances
     $("chances").innerHTML = s.entries.map(function (e) { return '<div><span>' + esc(e.name) + '</span><span>' + e.tickets + " · " + pct(e.tickets, tot) + '</span></div>'; }).join("");
     $("chanceNote").textContent = tot + " tickets left on the wheel. Chance = tickets ÷ tickets left.";

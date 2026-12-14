@@ -190,7 +190,7 @@ app.use((req, res, next) => {
   res.setHeader("Referrer-Policy", "no-referrer");
   next();
 });
-app.use(express.static(path.join(__dirname, "public"), { maxAge: "1h", index: "index.html" }));
+app.use(express.static(path.join(__dirname, "public"), { index: "index.html", setHeaders: (res, p) => { res.setHeader("Cache-Control", /\.(html|js|css)$/.test(p) ? "no-cache" : "public, max-age=86400"); } }));
 
 app.get("/healthz", async (req, res) => {
   try { await pool.query("SELECT 1"); res.json({ ok: true }); } catch { res.status(500).json({ ok: false }); }

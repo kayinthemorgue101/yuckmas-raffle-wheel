@@ -76,3 +76,9 @@ tr.off{opacity:.5}
 footer{font-size:13px}
 @media (max-width:980px){.prizes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:520px){.prizes{grid-template-columns:minmax(0,1fr)}.spin{padding:12px 44px}}
+.tag .pic{background:#fff}
+.tag .bonus{color:var(--red);font-family:var(--serif);font-weight:800;font-size:15px}
+.tag .pic{width:96px;height:96px}
+.tag .wonbadge{position:absolute;top:-10px;right:-8px;background:var(--red);color:var(--cream);border:2px solid var(--gold);border-radius:999px;font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;padding:3px 10px;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.tag.won{border-color:var(--red);box-shadow:0 0 0 2px var(--gold)}
+.tagtext{min-width:0}
