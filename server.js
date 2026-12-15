@@ -79,31 +79,105 @@ function nowET() {
 function shortAddr(a) { return a.length > 12 ? a.slice(0, 6) + "…" + a.slice(-4) : a; }
 function prizeForSpin(n) { return n <= PRIZES.length ? PRIZES[n - 1] : "bonus"; }
 
-// ---------- holders sync from Blockscout ----------
+// ---------- holders sync: candidates from Blockscout, balances read on chain ----------
+// Blockscout's ERC-1155 holders index can lag behind transfers, so it is only used (together with the
+// token #5 transfer history and the addresses already stored) to find candidate wallets. The ticket
+// counts come from ERC-1155 balanceOfBatch on Ethereum itself.
 let lastSync = 0;
 let syncing = null;
 let lastSyncError = "";
-async function fetchHolders() {
-  const out = [];
-  let url = "https://eth.blockscout.com/api/v2/tokens/" + CONTRACT + "/instances/" + TOKEN_ID + "/holders";
-  for (let page = 0; page < 20 && url; page++) {
-    const r = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000) });
-    if (!r.ok) throw new Error("Blockscout HTTP " + r.status);
+const RPCS = (process.env.ETH_RPC_URLS || "https://ethereum-rpc.publicnode.com,https://1rpc.io/eth,https://eth.llamarpc.com").split(",").map((x) => x.trim()).filter(Boolean);
+const ZERO = "0x0000000000000000000000000000000000000000";
+
+async function bsPages(path, maxPages) {
+  const items = [];
+  const base = "https://eth.blockscout.com/api/v2" + path;
+  let params = "";
+  for (let page = 0; page < maxPages; page++) {
+    const r = await fetch(base + params, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error("Blockscout HTTP " + r.status + " for " + path);
     const j = await r.json();
-    for (const it of j.items || []) {
-      const addr = String(it.address && it.address.hash || "");
-      const v = Number(it.value || 0);
-      if (!addr || !(v > 0)) continue;
-      out.push({ address: addr, ens: it.address.ens_domain_name || null, tickets: Math.floor(v) });
-    }
+    for (const it of j.items || []) items.push(it);
     const np = j.next_page_params;
-    if (np) {
-      const u = new URL("https://eth.blockscout.com/api/v2/tokens/" + CONTRACT + "/instances/" + TOKEN_ID + "/holders");
-      for (const [k, v] of Object.entries(np)) u.searchParams.set(k, String(v));
-      url = u.toString();
-    } else url = null;
+    if (!np) break;
+    const u = new URLSearchParams();
+    for (const [k, v] of Object.entries(np)) if (v !== null && v !== undefined) u.set(k, String(v));
+    params = "?" + u.toString();
+  }
+  return items;
+}
+function transferIds(t) {
+  const tot = t.total || {};
+  if (tot.token_id !== undefined && tot.token_id !== null) return [String(tot.token_id)];
+  if (Array.isArray(tot.token_ids)) return tot.token_ids.map(String);
+  return [];
+}
+async function findCandidates() {
+  const cand = new Map(); // lowercase address -> { address, ens }
+  const add = (a, ens) => {
+    if (!a || !a.hash) return;
+    const k = String(a.hash).toLowerCase();
+    if (!/^0x[0-9a-f]{40}$/.test(k) || k === ZERO) return;
+    const prev = cand.get(k);
+    if (!prev) cand.set(k, { address: a.hash, ens: ens || a.ens_domain_name || null });
+    else if (!prev.ens && (ens || a.ens_domain_name)) prev.ens = ens || a.ens_domain_name;
+  };
+  let sources = 0;
+  try {
+    for (const t of await bsPages("/tokens/" + CONTRACT + "/transfers", 100)) {
+      if (!transferIds(t).includes(TOKEN_ID)) continue;
+      add(t.from); add(t.to);
+    }
+    sources++;
+  } catch (e) { console.error("transfer history unavailable:", String(e && e.message || e)); }
+  try {
+    for (const it of await bsPages("/tokens/" + CONTRACT + "/instances/" + TOKEN_ID + "/holders", 20)) add(it.address);
+    sources++;
+  } catch (e) { console.error("holders list unavailable:", String(e && e.message || e)); }
+  const stored = await pool.query("SELECT address,label FROM holders");
+  for (const r of stored.rows) if (!cand.has(r.address)) cand.set(r.address, { address: r.address, ens: null });
+  if (sources === 0 && stored.rows.length === 0) throw new Error("No holder candidates available");
+  return cand;
+}
+function encodeBalanceOfBatch(addrs) {
+  const w = (x) => BigInt(x).toString(16).padStart(64, "0");
+  const n = addrs.length;
+  let d = "0x4e1273f4" + w(64) + w(64 + 32 + 32 * n);
+  d += w(n) + addrs.map((a) => a.toLowerCase().slice(2).padStart(64, "0")).join("");
+  d += w(n) + addrs.map(() => w(TOKEN_ID)).join("");
+  return d;
+}
+async function readBalances(addrs) {
+  const out = new Map();
+  for (let i = 0; i < addrs.length; i += 100) {
+    const chunk = addrs.slice(i, i + 100);
+    const data = encodeBalanceOfBatch(chunk);
+    let vals = null, errs = [];
+    for (const rpc of RPCS) {
+      try {
+        const r = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: CONTRACT, data }, "latest"] }), signal: AbortSignal.timeout(20000) });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const j = await r.json();
+        if (!j.result || j.result === "0x") throw new Error(j.error ? JSON.stringify(j.error) : "empty result");
+        const hex = j.result.slice(2);
+        const word = (k) => BigInt("0x" + hex.slice(k * 64, k * 64 + 64));
+        const off = Number(word(0) / 32n);
+        const len = Number(word(off));
+        if (len !== chunk.length) throw new Error("unexpected balanceOfBatch length " + len);
+        vals = chunk.map((_, k) => Number(word(off + 1 + k)));
+        break;
+      } catch (e) { errs.push(rpc + ": " + String(e && e.message || e)); }
+    }
+    if (!vals) throw new Error("All RPCs failed: " + errs.join("; "));
+    chunk.forEach((a, k) => out.set(a.toLowerCase(), vals[k]));
   }
   return out;
+}
+async function fetchHolders() {
+  const cand = await findCandidates();
+  const list = [...cand.values()];
+  const bal = await readBalances(list.map((c) => c.address));
+  return list.map((c) => ({ address: c.address, ens: c.ens, tickets: bal.get(c.address.toLowerCase()) || 0 })).filter((r) => r.tickets > 0);
 }
 async function syncHolders() {
   if (syncing) return syncing;
@@ -167,7 +241,7 @@ async function loadState(q = pool) {
   return {
     holdersAsOf: asOf ? asOf.et : null,
     holdersAsOfIso: asOf ? asOf.at : null,
-    source: "Blockscout (eth.blockscout.com), token #5 holders; Toph's wallet and the Yucky Ducks founder's wallet are not entered",
+    source: "On-chain ERC-1155 balances (token #5) via public Ethereum RPC, holders found via Blockscout; Toph's wallet and the Yucky Ducks founder's wallet are not entered",
     totalEditionsHeld: h.rows.reduce((s, r) => s + r.tickets, 0),
     totalTickets: total,
     notEntered: [TOPH_WALLET, FOUNDER],
