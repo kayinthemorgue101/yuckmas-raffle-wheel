@@ -352,6 +352,33 @@ app.post("/api/host/spin", requireHost, async (req, res) => {
   }
 });
 
+// Host-only: record an already-drawn winner (e.g. one drawn on the old canvas wheel) without spinning.
+app.post("/api/host/record-winner", requireHost, async (req, res) => {
+  const b = req.body || {};
+  const spin = Number(b.spin);
+  const address = String(b.address || "").toLowerCase();
+  const name = String(b.name || "").trim().slice(0, 40);
+  const prize = String(b.prize || "").trim();
+  const tickets = Number(b.tickets);
+  const total = Number(b.total);
+  const atEt = String(b.at_et || "").trim().slice(0, 60);
+  const atIso = String(b.at_iso || "");
+  const atDate = new Date(atIso);
+  if (!Number.isInteger(spin) || spin < 1 || !/^0x[0-9a-f]{40}$/.test(address) || !name || !/^(\d+|bonus)$/.test(prize) ||
+      !Number.isInteger(tickets) || tickets < 0 || !Number.isInteger(total) || total < 0 || !atEt || isNaN(atDate.getTime())) {
+    return res.status(400).json({ error: "Bad winner record." });
+  }
+  try {
+    const exists = await pool.query("SELECT 1 FROM winners WHERE spin=$1", [spin]);
+    if (exists.rowCount) return res.status(409).json({ error: "That spin is already recorded." });
+    await pool.query("INSERT INTO winners(spin,address,name,prize,tickets,total,at_et,at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", [spin, address, name, prize, tickets, total, atEt, atDate.toISOString()]);
+    console.log("record-winner", JSON.stringify({ spin, name, address, prize, tickets, total, at: atEt }));
+    res.json({ ok: true, state: await loadState() });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Could not record the winner." });
+  }
+});
 app.post("/api/host/undo", requireHost, async (req, res) => {
   const r = await pool.query("DELETE FROM winners WHERE spin = (SELECT MAX(spin) FROM winners) RETURNING spin,name");
   res.json({ removed: r.rows[0] || null, state: await loadState() });
